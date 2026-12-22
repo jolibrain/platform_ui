@@ -1,5 +1,4 @@
 import { makeAutoObservable } from "mobx";
-import async from "async";
 
 import GpuStatServer from "./server";
 
@@ -7,15 +6,17 @@ export default class GpuStore {
   refreshRate = 5000;
   servers = [];
 
-  firstLoad = true;
+  stopPolling = null;
 
   constructor() {
     makeAutoObservable(this);
   }
 
   setup(configStore) {
+    this.stop();
+    this.servers = [];
     const { gpuInfo } = configStore;
-    this.refreshRate = gpuInfo.refreshRate;
+    this.refreshRate = Number(gpuInfo.refreshRate) > 0 ? Number(gpuInfo.refreshRate) : 5000;
 
     if (gpuInfo.servers && gpuInfo.servers.length > 0) {
       gpuInfo.servers.forEach(serverConfig => {
@@ -24,31 +25,26 @@ export default class GpuStore {
     }
   }
 
-  loadGpuInfo() {
-    async.forever(
-      next => {
-        const seriesArray = this.servers.map(s => {
-          return async callback => {
-            try {
-              await s.loadGpuInfo();
-            } finally {
-              callback();
-            }
-          };
-        });
+  stop() {
+    if (this.stopPolling) this.stopPolling();
+    this.stopPolling = null;
+  }
 
-        if (this.firstLoad) {
-          async.parallel(seriesArray, (errorSeries, results) => {
-            this.firstLoad = false;
-            next();
-          });
-        } else {
-          async.series(seriesArray, (errorSeries, results) => {
-            setTimeout(() => next(), this.refreshRate);
-          });
-        }
-      },
-      errorForever => {}
-    );
+  loadGpuInfo() {
+    this.stop();
+    let stopped = false;
+    const timers = new Map();
+    this.stopPolling = () => {
+      stopped = true;
+      timers.forEach(timer => clearTimeout(timer));
+    };
+
+    const poll = async server => {
+      await server.loadGpuInfo();
+      if (!stopped) {
+        timers.set(server, setTimeout(() => poll(server), this.refreshRate));
+      }
+    };
+    this.servers.forEach(poll);
   }
 }

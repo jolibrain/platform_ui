@@ -31,6 +31,8 @@ export default class GpuStatServer {
 
   _updateIsError() {
     this.error = true;
+    this.gpuInfo = null;
+    this.recommendedGpuIndex = -1;
   }
 
   _updateGpuInfo(gpuInfo) {
@@ -42,19 +44,31 @@ export default class GpuStatServer {
   }
 
   async loadGpuInfo() {
-    const gpuInfo = await this.$reqGpuInfo();
+    let gpuInfo;
+    try {
+      gpuInfo = await this.$reqGpuInfo();
+    } catch (error) {
+      this._updateIsError();
+      return;
+    }
+    if (this.type === "standard" && (!gpuInfo || !Array.isArray(gpuInfo.gpus) ||
+        gpuInfo.gpus.some(gpu => !gpu || typeof gpu !== "object"))) {
+      this._updateIsError();
+      return;
+    }
 
     if (gpuInfo) {
       this._updateNotError();
 
       // Filter out some gpu as defined in config.json
-      if (this.filterOutIndexes.length > 0) {
+      if (gpuInfo.gpus && this.filterOutIndexes.length > 0) {
         gpuInfo.gpus = gpuInfo.gpus.filter(
           (value, index) => !this.filterOutIndexes.includes(index)
         );
       }
 
       this._updateGpuInfo(gpuInfo);
+      this._updateRecommendedGpuIndex(-1);
 
       if (gpuInfo.gpus && gpuInfo.gpus.length > 0) {
         const sortedMemoryGpus = gpuInfo.gpus

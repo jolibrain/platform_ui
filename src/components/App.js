@@ -40,6 +40,10 @@ const App = withRouter(observer(class App extends React.Component {
     };
   }
 
+  componentWillUnmount() {
+    stores.gpuStore.stop();
+  }
+
   async componentDidMount() {
 
     const { configPath } = this.props;
