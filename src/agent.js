@@ -78,6 +78,7 @@ const GpuInfo = {
   get: gpuStatServerUrl =>
     superagent
       .get(gpuStatServerUrl)
+      .timeout({ response: 3000, deadline: 4500 })
       .withCredentials()
       .end(handleErrors)
       .then(responseBody)
